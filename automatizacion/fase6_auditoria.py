@@ -12,11 +12,14 @@ Uso:
 """
 
 import sys
+import warnings
 from datetime import date, datetime
 from pathlib import Path
 
 import openpyxl
 import xlsxwriter
+
+warnings.filterwarnings("ignore", category=UserWarning, module="openpyxl")
 
 HERE = Path(__file__).resolve().parent
 BASE_DIR = HERE.parent / "Nueva carpeta (2)"

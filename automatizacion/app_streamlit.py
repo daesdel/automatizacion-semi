@@ -271,6 +271,7 @@ def _render_job():
         else "Comprobando integridad de los archivos" if job["tipo"] == "sanity"
         else "Fichero (Fase 7)" if job["tipo"] == "fase7"
         else "Adicionales (Fase 8)" if job["tipo"] == "fase8"
+        else "GAP SEMI (Fase 9)" if job["tipo"] == "fase9"
         else f"Fase {job['tipo'][-1]}" if job["tipo"].startswith("fase")
         else job["tipo"]))
     st.markdown(
@@ -299,6 +300,7 @@ def _render_job():
         logtxt = "\n".join(lineas)
         nombre_log = {"pipeline": "Pipeline", "auditoria": "Auditoría",
                       "fase7": "Fase 7", "fase8": "Fase 8",
+                      "fase9": "Fase 9",
                       "fase1": "Fase 1", "fase2": "Fase 2", "fase5": "Fase 5",
                       "sanity": "Sanity"}.get(
                           job["tipo"], job["tipo"])
@@ -339,6 +341,12 @@ def _render_job():
         elif job["tipo"] in ("fase1", "fase2", "fase5"):
             st.session_state.fase_msg = (
                 f"{job['tipo'].replace('fase', 'Fase ')} completada.")
+        elif job["tipo"] == "fase9":
+            f = Path(job["extra"]["gap"])
+            if f.is_file():
+                st.session_state.f9_result = (f.name, f.read_bytes())
+            else:
+                st.session_state.job_error = "No se generó el GAP SEMI."
         elif job["tipo"] == "fase8":
             f = Path(job["extra"]["ad"])
             if f.is_file():
@@ -848,8 +856,12 @@ if st.button("📝 Actualizar Adicionales (Fase 8)", width="stretch"):
     ad = Path(ad_txt.strip()).expanduser() if ad_txt.strip() else (
         datos_f8 / "ADICIONALES SEGUIMIENTO.xlsx")
     datos_f8 = ad.parent
-    jira_f8 = Path(jira8_txt.strip()).expanduser() if jira8_txt.strip() else (
-        datos_f8 / "JIRA.xlsx")
+    if jira8_txt.strip():
+        jira_f8 = Path(jira8_txt.strip()).expanduser()
+    elif (datos_f8 / "resultados_app" / "JIRA.xlsx").is_file():
+        jira_f8 = datos_f8 / "resultados_app" / "JIRA.xlsx"
+    else:
+        jira_f8 = datos_f8 / "JIRA.xlsx"
     backup = datos_f8 / "ADICIONALES SEGUIMIENTO_WN-1.xlsx"
     salida_f8 = datos_f8 / "resultados_app" / "ADICIONALES_SEMI_Limpio.xlsx"
     if not ad.is_file() or not jira_f8.is_file():
@@ -868,6 +880,43 @@ if f8res:
     st.success("Adicionales actualizado.")
     st.download_button(f"⬇️ {f8res[0]}", data=f8res[1], file_name=f8res[0],
                        mime=MIME_XLSX, width="stretch", key="dl_f8")
+
+
+# ----------------------------------------------------------------------
+# 7 · GAP SEMI (Fase 9)
+# ----------------------------------------------------------------------
+st.subheader("7 · GAP SEMI (Fase 9)")
+jira9_txt = st.text_input(
+    "Ruta de JIRA.xlsx para Fase 9 (opcional)",
+    placeholder=r"C:\...\JIRA.xlsx")
+seg9_txt = st.text_input(
+    "Ruta de seguimiento.xlsx para Fase 9 (opcional)",
+    placeholder=r"C:\...\seguimiento.xlsx")
+if st.button("📈 Actualizar GAP SEMI (Fase 9)", width="stretch"):
+    st.session_state.f9_result = None
+    datos_f9 = ruta if modo_ruta else BASE / "Nueva carpeta (2)"
+    app9 = datos_f9 / "resultados_app"
+    jira9 = (Path(jira9_txt.strip()).expanduser() if jira9_txt.strip()
+             else (app9 / "JIRA.xlsx" if (app9 / "JIRA.xlsx").is_file()
+                   else datos_f9 / "JIRA.xlsx"))
+    seg9 = (Path(seg9_txt.strip()).expanduser() if seg9_txt.strip()
+            else (app9 / "seguimiento.xlsx" if (app9 / "seguimiento.xlsx").is_file()
+                  else datos_f9 / "resultados" / "seguimiento.xlsx"))
+    salida_gap = app9 / "GAP_SEMI_Limpio.xlsx"
+    if not jira9.is_file() or not seg9.is_file():
+        st.warning("Faltan JIRA.xlsx o seguimiento.xlsx para la Fase 9.")
+    else:
+        cmd = [
+            sys.executable, str(HERE / "fase9_gapsemi.py"),
+            f"--jira={jira9}", f"--seguimiento={seg9}", f"--out={salida_gap}",
+        ]
+        _iniciar_job(cmd, "fase9", app9, {"gap": str(salida_gap)})
+
+f9res = st.session_state.get("f9_result")
+if f9res:
+    st.success("GAP SEMI generado.")
+    st.download_button(f"⬇️ {f9res[0]}", data=f9res[1], file_name=f9res[0],
+                       mime=MIME_XLSX, width="stretch", key="dl_f9")
 
 
 # ----------------------------------------------------------------------

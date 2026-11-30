@@ -46,7 +46,8 @@ def _arg(nombre, defecto):
 
 ADICIONALES = _arg("adicionales", BASE / "ADICIONALES SEGUIMIENTO.xlsx")
 BACKUP = _arg("backup", BASE / "ADICIONALES SEGUIMIENTO_WN-1.xlsx")
-JIRA = _arg("jira", BASE / "JIRA.xlsx")
+_JIRA_APP = BASE / "resultados_app" / "JIRA.xlsx"
+JIRA = _arg("jira", _JIRA_APP if _JIRA_APP.is_file() else BASE / "JIRA.xlsx")
 OUT = _arg("out", BASE / "resultados_app" / "ADICIONALES_SEMI_Limpio.xlsx")
 
 HOJA_PLAN = "PLANIFICACION"
@@ -131,22 +132,24 @@ def leer_jira():
 
 
 def leer_rango2(backup: Path):
-    wb = CalamineWorkbook.from_path(str(backup))
-    filas = wb.get_sheet_by_name(HOJA_PLAN).to_python(skip_empty_area=True)
+    """Copia Q:V (6 columnas) del Rango 3 de la foto fija."""
+    wb = openpyxl.load_workbook(backup, read_only=True, data_only=True)
+    ws = wb[HOJA_PLAN]
     salida = []
-    for fila in filas[2:]:
-        ir = fila[16] if len(fila) > 16 else None  # Q
+    for r in range(FILA_DATOS, FILA_DATOS + 200):
+        ir = ws.cell(row=r, column=17).value  # Q
         if ir in (None, ""):
             continue
         salida.append([
             ir,
-            fila[17] if len(fila) > 17 else None,
-            fila[18] if len(fila) > 18 else None,
+            ws.cell(row=r, column=18).value,   # R
+            ws.cell(row=r, column=19).value,   # S
             "RFOA",
-            fila[20] if len(fila) > 20 else None,
-            fila[21] if len(fila) > 21 else None,
-            fila[22] if len(fila) > 22 else None,
+            ws.cell(row=r, column=21).value,   # U
+            ws.cell(row=r, column=22).value,   # V
+            None,                              # O: se rellena por cruce
         ])
+    wb.close()
     return salida
 
 
@@ -180,12 +183,14 @@ def actualizar_real_rango2(rango2, regs):
 
 
 def construir(regs, rango2):
-    claves2 = {str(r[0]).strip() for r in rango2}
     r1, r3, r4 = [], [], []
+    for d in regs:
+        if _en_semana(d["real"], -1):
+            r1.append([d["ir"], d["sr"], d["proy"], "RFOA", d["radio"], d["real"]])
+    claves1 = {str(r[0]).strip() for r in r1}
+    rango2[:] = [r for r in rango2 if str(r[0]).strip() not in claves1]
 
     for d in regs:
-        if d["ir"] not in claves2 and _en_semana(d["real"], -1):
-            r1.append([d["ir"], d["sr"], d["proy"], "RFOA", d["radio"], d["real"]])
         if _en_semana(d["prev"], 0):
             r3.append([d["ir"], d["sr"], d["proy"], "RFOA", d["radio"],
                        d["prev"], d["real"]])
@@ -343,7 +348,9 @@ def main():
     rango2 = leer_rango2(fuente)
     rango2, cambios_r2 = actualizar_real_rango2(rango2, regs)
     r1, r3, r4 = construir(regs, rango2)
-    print(f"  JIRA: {len(regs):,} tickets")
+    print(f"  JIRA: {len(regs):,} tickets | DATA IN: {len(filas_data):,} filas")
+    if filas_data:
+        print(f"  DATA IN primer/último IR: {filas_data[0][0]} / {filas_data[-1][0]}")
     print(f"  Rangos: R1={len(r1)}, R2={len(rango2)}, R3={len(r3)}, R4={len(r4)}")
     print(f"  Rango 2: {cambios_r2} fechas 'Real RFOA' actualizadas desde DATA IN")
 

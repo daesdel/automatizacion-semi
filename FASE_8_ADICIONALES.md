@@ -93,14 +93,9 @@ con solo dos pestañas, sin gráficos ni hojas ocultas. No modifica
 
 1. **Foto fija**: si no existe `ADICIONALES SEGUIMIENTO_WN-1.xlsx`, copia el
    original (solo lectura). Si existe, no se toca. El original queda intacto.
-2. **DATA IN**: cabeceras de JIRA en fila 1, índice 1…261 en fila 2 y datos
-   desde `A3`.
-3. **Rango 2 (`I3:O`)**: copia las 7 columnas del Rango 3 (`Q:W`) de la foto
-   fija. La columna `O` (Real RFOA) se **actualiza por IR** con el DATA IN
-   actual; si el ticket se ha ejecutado esta semana, se ve la fecha nueva.
-4. **Rango 1 (`B3:G`)**: DATA IN con **Real RFOA (K)** en la semana
-   **N-1**, excluyendo los IR ya escritos en Rango 2; última columna
-   `Real RFOA`.
+2. **DATA IN**: se vuelca **siempre** el `JIRA.xlsx` actual: cabeceras en fila 1, índice 1…261 en fila 2 y datos desde `A3`. La app prioriza `resultados_app/JIRA.xlsx` para no usar un JIRA antiguo.
+3. **Rango 2 (`I3:O`)**: las columnas I:N se copian de **Q:V** del Rango 3 de la foto fija. La columna O se calcula por IR con el DATA IN actual (equivalente a `BUSCARX(I;'DATA IN'!A:A;'DATA IN'!K:K)`) y se guarda como **valor**.
+4. **Rango 1 (`B3:G`)**: DATA IN con **Real RFOA (K)** en la semana N-1. El Rango 1 tiene prioridad: sus IR se eliminan del Rango 2 para que no haya duplicados.
 5. **Rango 3 (`Q3:W`)**: DATA IN con `Prevision RFOA` en la semana **N**
    (Prev RFOA + Real RFOA).
 6. **Rango 4 (`Y3:AD`)**: DATA IN con `Prevision RFOA` en la semana **N+1**.
