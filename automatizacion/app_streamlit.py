@@ -28,11 +28,45 @@ import threading
 import time
 from datetime import date, datetime
 from pathlib import Path
+from typing import Optional
 
 import openpyxl
 import streamlit as st
 
 from asistente_freellm import disponible, preguntar
+
+
+# Cabeceras que Pangolin inyecta cuando conoce al usuario.
+_CABECERAS_PANGOLIN = (
+    "remote-user", "remote-email", "remote-name", "remote-role",
+    "x-pangolin-user", "x-forwarded-user", "x-forwarded-email",
+)
+
+
+def _pangolin_headers() -> dict:
+    try:
+        return {str(k).lower(): v for k, v in dict(st.context.headers).items()}
+    except Exception:
+        return {}
+
+
+def _pangolin_user() -> Optional[str]:
+    """Usuario autenticado según Pangolin, o None."""
+    if os.getenv("PANGOLIN_AUTH", "auto").lower() == "off":
+        return st.session_state.get("pangolin_user") or "local"
+    headers = _pangolin_headers()
+    for nombre in _CABECERAS_PANGOLIN:
+        valor = headers.get(nombre)
+        if valor:
+            usuario = str(valor).strip()
+            st.session_state.pangolin_user = usuario
+            return usuario
+    return st.session_state.get("pangolin_user")
+
+
+def _pangolin_login_url() -> str:
+    return os.getenv("PANGOLIN_LOGIN_URL", "https://freeapi.daesdel.es/oauth")
+
 
 HERE = Path(__file__).resolve().parent
 BASE = HERE.parent
@@ -681,30 +715,39 @@ if st.session_state.get("todo_msg"):
     st.success(st.session_state.pop("todo_msg"))
 
 
+pangolin_user = _pangolin_user()
 with st.sidebar:
     st.subheader("Asistente SEMI")
     if not disponible():
         st.caption("Configura `FREELLM_BASE_URL` (y opcionalmente "
                    "`FREELLM_API_KEY` y `FREELLM_MODEL`) para activar el asistente.")
+    elif not pangolin_user:
+        st.warning("Inicia sesión para usar el asistente.")
+        st.link_button("🔐 Iniciar sesión con Pangolin", _pangolin_login_url(),
+                       width="stretch")
+        st.caption("La app sigue funcionando; solo el asistente está desactivado.")
     else:
-        if "ai_msgs" not in st.session_state:
-            st.session_state.ai_msgs = []
-        for rol, texto in st.session_state.ai_msgs[-6:]:
-            st.markdown(f"**{'Tú' if rol == 'user' else 'Asistente'}:** {texto}")
-        pregunta = st.text_input("Pregunta sobre los informes",
-                                 key="ai_prompt", label_visibility="collapsed",
-                                 placeholder="¿Qué significa el Rango 2 del ZOOM?")
-        if st.button("Preguntar", width="stretch") and pregunta.strip():
-            res = st.session_state.get("resultado") or {}
-            contexto = f"Resultado del pipeline: {res.get('carpeta', 'sin datos')}. " \
-                       "Fases: ZOOM con 7 escenarios, PREVISIONES, Adicionales, GAP SEMI."
-            st.session_state.ai_msgs.append(("user", pregunta.strip()))
-            with st.spinner("Consultando FreeLLMApi..."):
-                respuesta = preguntar(pregunta.strip(), contexto)
-            st.session_state.ai_msgs.append(("assistant", respuesta))
-            st.rerun()
+        st.success(f"Autenticado: {pangolin_user}")
+        st.caption("El chat está disponible en la página principal.")
     st.divider()
     st.caption("v1.0 · SEMI")
+
+if disponible() and pangolin_user:
+    st.subheader("Asistente SEMI")
+    if "ai_msgs" not in st.session_state:
+        st.session_state.ai_msgs = []
+    for rol, texto in st.session_state.ai_msgs[-6:]:
+        st.markdown(f"**{'Tú' if rol == 'user' else 'Asistente'}:** {texto}")
+    pregunta = st.chat_input("Pregunta sobre los informes")
+    if pregunta:
+        res = st.session_state.get("resultado") or {}
+        contexto = (f"Resultado del pipeline: {res.get('carpeta', 'sin datos')}. "
+                    "Fases: ZOOM con 7 escenarios, PREVISIONES, Adicionales, GAP SEMI.")
+        st.session_state.ai_msgs.append(("user", pregunta.strip()))
+        with st.spinner("Consultando FreeLLMApi..."):
+            respuesta = preguntar(pregunta.strip(), contexto)
+        st.session_state.ai_msgs.append(("assistant", respuesta))
+        st.rerun()
 
 # ----------------------------------------------------------------------
 # 2 · Ejecución
