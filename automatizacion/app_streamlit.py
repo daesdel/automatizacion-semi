@@ -32,6 +32,8 @@ from pathlib import Path
 import openpyxl
 import streamlit as st
 
+from asistente_freellm import disponible, preguntar
+
 HERE = Path(__file__).resolve().parent
 BASE = HERE.parent
 MAIN = HERE / "main.py"
@@ -57,17 +59,40 @@ ARCHIVOS_CARPETA = [
 ]
 REVISION = "Revision Legalizacion SEMI SemN.xlsx"
 
-st.set_page_config(page_title="Automatización de Informes SEMI",
-                   page_icon="📊", layout="wide")
+st.set_page_config(page_title="SEMI · Centro de informes",
+                   page_icon=":material/analytics:", layout="wide")
 
-st.title("📊 Automatización de Informes SEMI")
-st.write(
-    "Puedes indicar una **carpeta local** con los archivos (recomendado en "
-    "Windows, evita subir ~100 MB) o subirlos aquí. Se ejecutarán las "
-    "**Fases 1, 2 y 5**. Opcionalmente, aporta el "
-    "`Seguimiento_Previsiones_Limpio.xlsx` de la semana anterior para heredar "
-    "las fórmulas de PREVISIONES JUAN."
-)
+st.html("""
+<style>
+  .block-container {padding-top: 2rem; padding-bottom: 3rem; max-width: 1400px;}
+  .semi-hero {
+    background: linear-gradient(120deg, #0f2b46 0%, #0f766e 100%);
+    border-radius: 18px; padding: 26px 30px; color: white;
+    box-shadow: 0 10px 28px rgba(15, 43, 70, .18); margin-bottom: 18px;
+  }
+  .semi-hero h1 {font-size: 2rem; margin: 0 0 6px 0; letter-spacing: -.02em;}
+  .semi-hero p {margin: 0; opacity: .9; font-size: 1rem;}
+  .semi-chip {
+    display: inline-block; background: rgba(255,255,255,.14);
+    border: 1px solid rgba(255,255,255,.22); border-radius: 999px;
+    padding: 3px 10px; font-size: .78rem; margin-right: 6px;
+  }
+  div[data-testid="stMetric"] {
+    background: #ffffff; border: 1px solid #e5e7eb; border-radius: 14px;
+    padding: 12px 14px; box-shadow: 0 3px 10px rgba(15,23,42,.04);
+  }
+  .semi-note {color: #64748b; font-size: .86rem;}
+</style>
+<div class="semi-hero">
+  <h1>SEMI · Centro de informes</h1>
+  <p>Pipeline, auditoría y entregables en un solo lugar.</p>
+  <span class="semi-chip">Fases 1–9</span>
+  <span class="semi-chip">Windows / Mac</span>
+  <span class="semi-chip">Trazabilidad</span>
+</div>
+""")
+st.caption("Selecciona una carpeta local o sube los archivos base. "
+           "La ejecución completa lanza Pipeline + Fases 6, 7, 8 y 9.")
 
 
 # ----------------------------------------------------------------------
@@ -84,6 +109,15 @@ def entorno_hijos() -> dict:
         if str(vendor) not in actual.split(os.pathsep):
             env["PYTHONPATH"] = str(vendor) + (os.pathsep + actual if actual else "")
     return env
+
+
+def _guardar_subida(archivo, nombre: str):
+    if archivo is None:
+        return None
+    SUBIDAS.mkdir(parents=True, exist_ok=True)
+    destino = SUBIDAS / nombre
+    destino.write_bytes(archivo.getbuffer())
+    return destino
 
 
 def limpiar_subidas() -> None:
@@ -272,6 +306,7 @@ def _render_job():
         else "Fichero (Fase 7)" if job["tipo"] == "fase7"
         else "Adicionales (Fase 8)" if job["tipo"] == "fase8"
         else "GAP SEMI (Fase 9)" if job["tipo"] == "fase9"
+        else "Ejecución completa (Fases 1–9)" if job["tipo"] == "todo"
         else f"Fase {job['tipo'][-1]}" if job["tipo"].startswith("fase")
         else job["tipo"]))
     st.markdown(
@@ -300,7 +335,7 @@ def _render_job():
         logtxt = "\n".join(lineas)
         nombre_log = {"pipeline": "Pipeline", "auditoria": "Auditoría",
                       "fase7": "Fase 7", "fase8": "Fase 8",
-                      "fase9": "Fase 9",
+                      "fase9": "Fase 9", "todo": "Ejecución completa",
                       "fase1": "Fase 1", "fase2": "Fase 2", "fase5": "Fase 5",
                       "sanity": "Sanity"}.get(
                           job["tipo"], job["tipo"])
@@ -338,6 +373,8 @@ def _render_job():
                     limpiar_subidas()
             except Exception as e:  # noqa: BLE001
                 st.session_state.job_error = str(e)
+        elif job["tipo"] == "todo":
+            st.session_state.todo_msg = "Ejecución completa terminada."
         elif job["tipo"] in ("fase1", "fase2", "fase5"):
             st.session_state.fase_msg = (
                 f"{job['tipo'].replace('fase', 'Fase ')} completada.")
@@ -625,6 +662,50 @@ with f5:
 if st.session_state.get("fase_msg"):
     st.success(st.session_state.pop("fase_msg"))
 
+
+st.subheader("1c · Ejecución completa")
+if modo_ruta:
+    if st.button("🚀 Ejecutar Todo (Pipeline + Fases 6, 7, 8 y 9)",
+                 type="primary", width="stretch",
+                 help="Lanza el pipeline completo y, al terminar, auditoría, "
+                      "FICHERO, Adicionales y GAP SEMI."):
+        prev = _prev_file(ruta)
+        cmd = [sys.executable, str(HERE / "main_todo.py"),
+               f"--datos={ruta}", f"--out={salida_btn}"]
+        if prev:
+            cmd.append(f"--anterior={prev}")
+        _iniciar_job(cmd, "todo", salida_btn)
+else:
+    st.info("La ejecución completa requiere indicar una carpeta local.")
+if st.session_state.get("todo_msg"):
+    st.success(st.session_state.pop("todo_msg"))
+
+
+with st.sidebar:
+    st.subheader("Asistente SEMI")
+    if not disponible():
+        st.caption("Configura `FREELLM_BASE_URL` (y opcionalmente "
+                   "`FREELLM_API_KEY` y `FREELLM_MODEL`) para activar el asistente.")
+    else:
+        if "ai_msgs" not in st.session_state:
+            st.session_state.ai_msgs = []
+        for rol, texto in st.session_state.ai_msgs[-6:]:
+            st.markdown(f"**{'Tú' if rol == 'user' else 'Asistente'}:** {texto}")
+        pregunta = st.text_input("Pregunta sobre los informes",
+                                 key="ai_prompt", label_visibility="collapsed",
+                                 placeholder="¿Qué significa el Rango 2 del ZOOM?")
+        if st.button("Preguntar", width="stretch") and pregunta.strip():
+            res = st.session_state.get("resultado") or {}
+            contexto = f"Resultado del pipeline: {res.get('carpeta', 'sin datos')}. " \
+                       "Fases: ZOOM con 7 escenarios, PREVISIONES, Adicionales, GAP SEMI."
+            st.session_state.ai_msgs.append(("user", pregunta.strip()))
+            with st.spinner("Consultando FreeLLMApi..."):
+                respuesta = preguntar(pregunta.strip(), contexto)
+            st.session_state.ai_msgs.append(("assistant", respuesta))
+            st.rerun()
+    st.divider()
+    st.caption("v1.0 · SEMI")
+
 # ----------------------------------------------------------------------
 # 2 · Ejecución
 # ----------------------------------------------------------------------
@@ -850,6 +931,10 @@ ad_txt = st.text_input(
 jira8_txt = st.text_input(
     "Ruta de JIRA.xlsx para Fase 8 (opcional)",
     placeholder=r"C:\...\JIRA.xlsx")
+with st.expander("Explorar archivos para Fase 8"):
+    up_ad8 = st.file_uploader("ADICIONALES SEGUIMIENTO.xlsx", type=["xlsx"],
+                              key="up_ad8")
+    up_jira8 = st.file_uploader("JIRA.xlsx", type=["xlsx"], key="up_jira8")
 if st.button("📝 Actualizar Adicionales (Fase 8)", width="stretch"):
     st.session_state.f8_result = None
     datos_f8 = ruta if modo_ruta else BASE / "Nueva carpeta (2)"
@@ -892,16 +977,23 @@ jira9_txt = st.text_input(
 seg9_txt = st.text_input(
     "Ruta de seguimiento.xlsx para Fase 9 (opcional)",
     placeholder=r"C:\...\seguimiento.xlsx")
+with st.expander("Explorar archivos para Fase 9"):
+    up_jira9 = st.file_uploader("JIRA.xlsx", type=["xlsx"], key="up_jira9")
+    up_seg9 = st.file_uploader("seguimiento.xlsx", type=["xlsx"], key="up_seg9")
 if st.button("📈 Actualizar GAP SEMI (Fase 9)", width="stretch"):
     st.session_state.f9_result = None
     datos_f9 = ruta if modo_ruta else BASE / "Nueva carpeta (2)"
     app9 = datos_f9 / "resultados_app"
-    jira9 = (Path(jira9_txt.strip()).expanduser() if jira9_txt.strip()
-             else (app9 / "JIRA.xlsx" if (app9 / "JIRA.xlsx").is_file()
-                   else datos_f9 / "JIRA.xlsx"))
-    seg9 = (Path(seg9_txt.strip()).expanduser() if seg9_txt.strip()
-            else (app9 / "seguimiento.xlsx" if (app9 / "seguimiento.xlsx").is_file()
-                  else datos_f9 / "resultados" / "seguimiento.xlsx"))
+    jira9 = _guardar_subida(up_jira9, "JIRA_fase9.xlsx") or (
+        Path(jira9_txt.strip()).expanduser() if jira9_txt.strip()
+        else (app9 / "JIRA.xlsx" if (app9 / "JIRA.xlsx").is_file()
+              else datos_f9 / "JIRA.xlsx"))
+    datos_f9 = jira9.parent
+    app9 = datos_f9 / "resultados_app"
+    seg9 = _guardar_subida(up_seg9, "seguimiento_fase9.xlsx") or (
+        Path(seg9_txt.strip()).expanduser() if seg9_txt.strip()
+        else (app9 / "seguimiento.xlsx" if (app9 / "seguimiento.xlsx").is_file()
+              else datos_f9 / "resultados" / "seguimiento.xlsx"))
     salida_gap = app9 / "GAP_SEMI_Limpio.xlsx"
     if not jira9.is_file() or not seg9.is_file():
         st.warning("Faltan JIRA.xlsx o seguimiento.xlsx para la Fase 9.")

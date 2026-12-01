@@ -5,3 +5,6 @@
 !DOCUMENTACION_PROYECTO.md
 !automatizacion/*.py
 !FASE_*.md
+!.streamlit/config.toml
+!FRONTEND.md
+!ASISTENTE_FREELLM.md

@@ -20,6 +20,8 @@ ejecutando macros de Excel:
 | 7 | [Fase 7](FASE_7_FICHERO.md) | `fase7_fichero.py` | `DDMMYYYY_FICHERO.xlsx` |
 | 8 | [Fase 8](FASE_8_ADICIONALES.md) | `fase8_adicionales.py` | `resultados_app/ADICIONALES_SEMI_Limpio.xlsx` |
 | 9 | [Fase 9](FASE_9_GAPSEMI.md) | `fase9_gapsemi.py` | `resultados_app/GAP_SEMI_Limpio.xlsx` |
+| — | [Frontend](FRONTEND.md) | `app_streamlit.py` | Interfaz profesional |
+| — | [Asistente FreeLLMApi](ASISTENTE_FREELLM.md) | `asistente_freellm.py` | Asistente contextual |
 
 ```
 semi/
